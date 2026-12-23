@@ -4,7 +4,8 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine
-
+from app.routers import auth as auth_router
+from app.routers import utilisateurs as utilisateurs_router
 
 app = FastAPI(
     title="Gestion de Stock API",
@@ -19,6 +20,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(auth_router.router)
+app.include_router(utilisateurs_router.router)
 
 
 @app.get("/")
