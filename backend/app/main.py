@@ -8,6 +8,9 @@ from app.routers import (
     auth as auth_router,
     catalogue as catalogue_router,
     categories as categories_router,
+    commandes as commandes_router,
+    demandes_appro as demandes_appro_router,
+    fournisseur_produits as fournisseur_produits_router,
     mouvements as mouvements_router,
     produits as produits_router,
     utilisateurs as utilisateurs_router,
@@ -33,6 +36,9 @@ app.include_router(categories_router.router)
 app.include_router(produits_router.router)
 app.include_router(catalogue_router.router)
 app.include_router(mouvements_router.router)
+app.include_router(commandes_router.router)
+app.include_router(demandes_appro_router.router)
+app.include_router(fournisseur_produits_router.router)
 
 
 @app.get("/")
