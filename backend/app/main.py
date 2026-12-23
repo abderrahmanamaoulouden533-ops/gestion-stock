@@ -4,8 +4,14 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine
-from app.routers import auth as auth_router
-from app.routers import utilisateurs as utilisateurs_router
+from app.routers import (
+    auth as auth_router,
+    catalogue as catalogue_router,
+    categories as categories_router,
+    mouvements as mouvements_router,
+    produits as produits_router,
+    utilisateurs as utilisateurs_router,
+)
 
 app = FastAPI(
     title="Gestion de Stock API",
@@ -23,6 +29,10 @@ app.add_middleware(
 
 app.include_router(auth_router.router)
 app.include_router(utilisateurs_router.router)
+app.include_router(categories_router.router)
+app.include_router(produits_router.router)
+app.include_router(catalogue_router.router)
+app.include_router(mouvements_router.router)
 
 
 @app.get("/")
@@ -49,9 +59,11 @@ def health_db():
     try:
         with engine.connect() as conn:
             result = conn.execute(text("SELECT 1")).scalar()
-            tables = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public'"
-            )).scalar()
+            tables = conn.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public'"
+                )
+            ).scalar()
         return {
             "status": "healthy",
             "database": "connected",
