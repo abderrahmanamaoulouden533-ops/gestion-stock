@@ -1,36 +1,66 @@
-﻿import { useEffect, useState } from 'react'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { AuthProvider } from './contexts/AuthContext'
+import ProtectedRoute from './components/ProtectedRoute'
+import Layout from './components/Layout'
+import Home from './pages/Home'
+import Login from './pages/auth/Login'
+import Register from './pages/auth/Register'
+import Forbidden from './pages/Forbidden'
+import NotFound from './pages/NotFound'
+import Chatbot from './pages/Chatbot'
 
-function App() {
-  const [apiStatus, setApiStatus] = useState('...')
-  const apiUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+import Catalogue from './pages/client/Catalogue'
+import MesCommandes from './pages/client/MesCommandes'
 
-  useEffect(() => {
-    fetch(`${apiUrl}/health`)
-      .then((res) => res.json())
-      .then((data) => setApiStatus(data.status))
-      .catch(() => setApiStatus('error'))
-  }, [apiUrl])
+import AdminProduits from './pages/admin/Produits'
+import AdminCategories from './pages/admin/Categories'
+import AdminMouvements from './pages/admin/Mouvements'
+import AdminCommandes from './pages/admin/Commandes'
+import AdminDemandesAppro from './pages/admin/DemandesAppro'
+import AdminUtilisateurs from './pages/admin/Utilisateurs'
 
+import FournisseurDemandes from './pages/fournisseur/DemandesRecues'
+import FournisseurProduits from './pages/fournisseur/MesProduits'
+
+export default function App() {
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-8">
-      <div className="max-w-2xl w-full bg-white rounded-lg shadow p-8">
-        <h1 className="text-3xl font-bold text-slate-900">
-          Gestion de Stock
-        </h1>
-        <p className="text-slate-600 mt-2">
-          Application web de gestion de stock avec chatbot IA
-        </p>
-        <p className="text-sm text-slate-500 mt-4">
-          Mohamed Hajjaj - Encadre par Bazza Houssam - EMSI Tangier 2026-2027
-        </p>
-        <div className="mt-6 p-4 bg-emerald-50 border border-emerald-200 rounded">
-          <p className="text-sm text-emerald-800">
-            Statut API : <span className="font-mono font-bold">{apiStatus}</span>
-          </p>
-        </div>
-      </div>
-    </div>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/403" element={<Forbidden />} />
+
+          <Route path="/client" element={<ProtectedRoute roles={['CLIENT']}><Layout /></ProtectedRoute>}>
+            <Route index element={<Navigate to="/client/catalogue" replace />} />
+            <Route path="catalogue" element={<Catalogue />} />
+            <Route path="commandes" element={<MesCommandes />} />
+          </Route>
+
+          <Route path="/admin" element={<ProtectedRoute roles={['ADMIN']}><Layout /></ProtectedRoute>}>
+            <Route index element={<Navigate to="/admin/produits" replace />} />
+            <Route path="produits" element={<AdminProduits />} />
+            <Route path="categories" element={<AdminCategories />} />
+            <Route path="mouvements" element={<AdminMouvements />} />
+            <Route path="commandes" element={<AdminCommandes />} />
+            <Route path="demandes-appro" element={<AdminDemandesAppro />} />
+            <Route path="utilisateurs" element={<AdminUtilisateurs />} />
+          </Route>
+
+          <Route path="/fournisseur" element={<ProtectedRoute roles={['FOURNISSEUR']}><Layout /></ProtectedRoute>}>
+            <Route index element={<Navigate to="/fournisseur/demandes" replace />} />
+            <Route path="demandes" element={<FournisseurDemandes />} />
+            <Route path="produits" element={<FournisseurProduits />} />
+          </Route>
+
+          <Route path="/chatbot" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+            <Route index element={<Chatbot />} />
+          </Route>
+
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   )
 }
-
-export default App
