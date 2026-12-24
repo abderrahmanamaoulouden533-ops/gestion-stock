@@ -18,11 +18,63 @@ from app.models import (
     Utilisateur,
 )
 
+try:
+    from app.models import LigneCommande
+except Exception:
+    try:
+        from app.models.commande import LigneCommande
+    except Exception:
+        LigneCommande = None
+
+
+HORS_CONTEXTE_MSG = (
+    "Je suis un assistant dedie exclusivement a la gestion de stock "
+    "(produits, stock, alertes de rupture, commandes, approvisionnements, mouvements). "
+    "Je ne peux pas repondre a cette demande, car elle sort du perimetre de l'application. "
+    "Essayez par exemple : « quelles sont les alertes de rupture ? », « stock de INFO-001 », "
+    "« liste commandes », « valeur totale du stock » (admin), ou « liste demandes appro »."
+)
+
+AIDE_MSG = (
+    "Je peux vous aider sur le perimetre de l'application de gestion de stock :\n"
+    "• Alertes de rupture : « quelles sont les alertes de rupture ? »\n"
+    "• Etat d'un produit : « stock de INFO-001 »\n"
+    "• Recherche produit : « produits souris » ou « liste les produits »\n"
+    "• Commandes : « liste commandes », « commandes en attente », « statut de la commande CMD-2026-00001 »\n"
+    "• Approvisionnements : « liste demandes appro », « demandes appro expediees »\n"
+    "• Valeur du stock (admin) : « valeur totale du stock »\n"
+    "• Derniers mouvements (admin) : « derniers mouvements »\n"
+    "Je suis en LECTURE SEULE : je ne modifie aucune donnee."
+)
+
 
 def _to_float(v):
     if isinstance(v, Decimal):
         return float(v)
     return v
+
+
+def _commande_total_mad(db: Session, cmd: Commande) -> float:
+    lignes = None
+    for attr in ("lignes", "lignes_commande", "ligne_commande", "lignes_commandes"):
+        if hasattr(cmd, attr):
+            lignes = getattr(cmd, attr)
+            break
+    if lignes is None and LigneCommande is not None:
+        try:
+            lignes = (
+                db.query(LigneCommande)
+                .filter(LigneCommande.commande_id == cmd.id)
+                .all()
+            )
+        except Exception:
+            lignes = []
+    total = 0.0
+    for l in lignes or []:
+        pu = getattr(l, "prix_unitaire", 0) or 0
+        qte = getattr(l, "quantite", 0) or 0
+        total += float(pu) * int(qte)
+    return round(total, 2)
 
 
 # ==============================================================================
@@ -149,13 +201,7 @@ def tool_statut_commande(db: Session, user: Utilisateur, numero: str) -> dict:
     return {
         "numero": cmd.numero,
         "statut": cmd.statut.value if hasattr(cmd.statut, "value") else str(cmd.statut),
-        "total_mad": round(
-            sum(
-                float(l.prix_unitaire) * l.quantite
-                for l in (cmd.lignes or [])
-            ),
-            2,
-        ),
+        "total_mad": _commande_total_mad(db, cmd),
         "cree_le": cmd.cree_le.isoformat() if cmd.cree_le else None,
     }
 
@@ -181,10 +227,7 @@ def tool_liste_commandes(
             {
                 "numero": c.numero,
                 "statut": c.statut.value if hasattr(c.statut, "value") else str(c.statut),
-                "total_mad": round(
-                    sum(float(l.prix_unitaire) * l.quantite for l in (c.lignes or [])),
-                    2,
-                ),
+                "total_mad": _commande_total_mad(db, c),
             }
             for c in commandes
         ],
@@ -225,10 +268,15 @@ def tool_derniers_mouvements(
 ) -> dict:
     if user.role != RoleUtilisateur.ADMIN:
         return {"erreur": "Reserve a l'administrateur"}
+    try:
+        lim = int(limit or 10)
+    except Exception:
+        lim = 10
+    lim = min(max(lim, 1), 20)
     mvts = (
         db.query(Mouvement)
         .order_by(Mouvement.cree_le.desc())
-        .limit(min(max(int(limit or 10), 1), 20))
+        .limit(lim)
         .all()
     )
     return {
@@ -415,38 +463,86 @@ def _openai_chat(messages: list[dict], tools: list[dict]) -> dict:
 # MODE DEGRADE (si LLM_API_KEY vide) : analyse d'intention en francais
 # ==============================================================================
 
-def _try_simple_math(message: str) -> str | None:
-    m = message.lower().strip()
-    # "calculer de 1 a 10" / "somme de 1 a 10"
-    r = re.search(r"de\s+(\d+)\s+(?:a|à)\s+(\d+)", m)
-    if r:
-        a, b = int(r.group(1)), int(r.group(2))
-        if a > b:
-            a, b = b, a
-        if b - a <= 1000:
-            total = sum(range(a, b + 1))
-            return f"La somme des entiers de {a} à {b} est : {total}."
-    # expression simple: 1+2, 3*4, 10/2, 5-1
-    if re.fullmatch(r"[\d\s\+\-\*/\.\(\),]+", m) and any(op in m for op in "+-*/"):
-        try:
-            val = eval(m, {"__builtins__": {}}, {})  # noqa: S307 (chiffres + operateurs uniquement)
-            return f"Résultat : {val}"
-        except Exception:
-            return None
+def _detect_statut_commande(m: str) -> str | None:
+    if "attente" in m:
+        return "EN_ATTENTE"
+    if "valid" in m:
+        return "VALIDEE"
+    if "refus" in m:
+        return "REFUSEE"
+    if "annul" in m:
+        return "ANNULEE"
     return None
+
+
+def _detect_statut_appro(m: str) -> str | None:
+    if "envoy" in m:
+        return "ENVOYEE"
+    if "accept" in m:
+        return "ACCEPTEE"
+    if "refus" in m:
+        return "REFUSEE"
+    if "expedi" in m:
+        return "EXPEDIEE"
+    if "recu" in m or "reçu" in m or "recue" in m or "reçue" in m:
+        return "RECUE"
+    return None
+
+
+DOMAIN_KEYWORDS = (
+    "produit", "produits", "catalogue", "stock", "stocks", "rupture", "alerte",
+    "alertes", "seuil", "valeur", "commande", "commandes", "cmd", "appro",
+    "approvisionnement", "approvisionnements", "fournisseur", "fournisseurs",
+    "mouvement", "mouvements", "entree", "entrée", "sortie", "ajustement",
+    "reference", "référence", "inventaire", "quantite", "quantité", "prix",
+    "disponible", "disponibilite", "disponibilité", "livraison",
+)
+
+GREETINGS = ("bonjour", "salut", "hello", "bonsoir", "coucou", "hi")
+HELP_WORDS = ("aide", "aidez", "help", "que peux", "que sais", "capacite", "capacités", "comment ca marche", "mode d'emploi")
+
+
+def _is_greeting(m: str) -> bool:
+    return any(m == g or m.startswith(g + " ") or m.startswith(g + ",") or m.startswith(g + "!") for g in GREETINGS)
+
+
+def _is_help(m: str) -> bool:
+    return any(w in m for w in HELP_WORDS)
+
+
+def _in_domain(m: str, message: str) -> bool:
+    if any(k in m for k in DOMAIN_KEYWORDS):
+        return True
+    if re.search(r"\b[a-z]{2,6}-\d{2,}\b", message, re.IGNORECASE):
+        return True
+    if re.search(r"\bcmd[-a-z0-9]*\d", message, re.IGNORECASE):
+        return True
+    if re.search(r"\bapp[-a-z0-9]*\d", message, re.IGNORECASE):
+        return True
+    return False
 
 
 def _fallback_answer(db: Session, user: Utilisateur, message: str) -> tuple[str, list[str]]:
     m = message.lower().strip()
     outils = []
 
-    # Calcul simple
-    math_rep = _try_simple_math(message)
-    if math_rep:
-        return math_rep, outils
+    # Salutations et aide (autorisees mais cadrees sur le projet)
+    if _is_greeting(m) and len(m) <= 25:
+        return (
+            "Bonjour ! Je suis l'assistant IA de gestion de stock (lecture seule). "
+            "Posez-moi une question sur les produits, le stock, les commandes ou les approvisionnements."
+        ), outils
+    if _is_help(m):
+        return AIDE_MSG, outils
+
+    # Garde-fou de perimetre : hors contexte projet -> refus explicite
+    if not _in_domain(m, message):
+        return HORS_CONTEXTE_MSG, outils
 
     ref_match = re.search(r"\b([a-z]{2,6}-\d{2,})\b", message, re.IGNORECASE)
-    cmd_match = re.search(r"\b((?:cmd|commande)[-a-z0-9]*)\b", m, re.IGNORECASE)
+    specific_cmd = re.search(r"\b(CMD[-A-Z0-9]*\d[-A-Z0-9]*)\b", message, re.IGNORECASE)
+    if not specific_cmd:
+        specific_cmd = re.search(r"\bcommande\s*#?\s*(\d+)\b", m, re.IGNORECASE)
 
     if "rupture" in m or "alerte" in m:
         outils.append("liste_alertes_rupture")
@@ -476,46 +572,52 @@ def _fallback_answer(db: Session, user: Utilisateur, message: str) -> tuple[str,
         res = tool_derniers_mouvements(db, user, limit=10)
         if "erreur" in res:
             return res["erreur"], outils
+        if res["count"] == 0:
+            return "Aucun mouvement enregistre.", outils
         lignes = [
             f"• {x['type']} {x['delta']:+d} (produit #{x['produit_id']}) {x['motif'] or ''}".strip()
             for x in res["mouvements"]
         ]
         return "Derniers mouvements :\n" + "\n".join(lignes), outils
 
-    if "commande" in m:
-        if cmd_match:
-            raw = cmd_match.group(1).upper()
-            # extraire CMD-... si present dans le message
-            full_match = re.search(r"(CMD[-A-Z0-9]+)", message, re.IGNORECASE)
-            numero = full_match.group(1).upper() if full_match else raw
+    if "commande" in m or re.search(r"\bcmd\b", m):
+        if specific_cmd:
+            numero = specific_cmd.group(1).upper()
             outils.append("statut_commande")
             res = tool_statut_commande(db, user, numero)
             if "erreur" in res:
                 return res["erreur"], outils
             return (
-                f"Commande {res['numero']} — statut : {res['statut']}, total : {res['total_mad']:.2f} MAD.",
+                f"Commande {res['numero']} — statut : {res['statut']} — total : {res['total_mad']:.2f} MAD.".replace(",", " "),
                 outils,
             )
+        statut = _detect_statut_commande(m)
         outils.append("liste_commandes")
-        res = tool_liste_commandes(db, user)
+        res = tool_liste_commandes(db, user, statut=statut)
         if "erreur" in res:
             return res["erreur"], outils
         if res["count"] == 0:
-            return "Aucune commande trouvée.", outils
-        lignes = [f"• {c['numero']} — {c['statut']} — {c['total_mad']:.2f} MAD" for c in res["commandes"]]
-        return "Commandes récentes :\n" + "\n".join(lignes), outils
+            return "Aucune commande trouvee" + (f" avec le statut {statut}." if statut else "."), outils
+        lignes = [
+            f"• {c['numero']} — {c['statut']} — {c['total_mad']:.2f} MAD".replace(",", " ")
+            for c in res["commandes"]
+        ]
+        titre = f"Commandes ({statut}) :" if statut else "Commandes recentes :"
+        return titre + "\n" + "\n".join(lignes), outils
 
     if "appro" in m or "fournisseur" in m:
+        statut = _detect_statut_appro(m)
         outils.append("liste_demandes_appro")
-        res = tool_liste_demandes_appro(db, user)
+        res = tool_liste_demandes_appro(db, user, statut=statut)
         if "erreur" in res:
             return res["erreur"], outils
         if res["count"] == 0:
-            return "Aucune demande d'approvisionnement.", outils
+            return "Aucune demande d'approvisionnement" + (f" avec le statut {statut}." if statut else "."), outils
         lignes = [f"• {d['numero']} — {d['statut']}" for d in res["demandes"]]
-        return "Demandes d'approvisionnement :\n" + "\n".join(lignes), outils
+        titre = f"Demandes d'approvisionnement ({statut}) :" if statut else "Demandes d'approvisionnement :"
+        return titre + "\n" + "\n".join(lignes), outils
 
-    if ref_match:
+    if ref_match and not ("produit" in m or "liste" in m or "combien" in m):
         ref = ref_match.group(1).upper()
         outils.append("etat_stock")
         res = tool_etat_stock(db, user, ref)
@@ -531,20 +633,30 @@ def _fallback_answer(db: Session, user: Utilisateur, message: str) -> tuple[str,
 
     if "produit" in m or "catalogue" in m or "stock" in m:
         outils.append("rechercher_produits")
-        q = message
-        res = tool_rechercher_produits(db, user, q)
+        if "liste" in m or "tous" in m or "combien" in m:
+            res = tool_rechercher_produits(db, user, "")
+            if res["count"] == 0:
+                return "Aucun produit actif.", outils
+            lignes = [
+                f"• {p['reference']} — {p['designation']} ({p['prix_vente_mad']:,.2f} MAD)".replace(",", " ")
+                for p in res["produits"][:10]
+            ]
+            return f"{res['count']} produit(s) actif(s) (apercu) :\n" + "\n".join(lignes), outils
+        q = re.sub(
+            r"\b(stock|produit|produits|catalogue|de|du|des|le|la|les|pour|sur|combien)\b",
+            " ",
+            m,
+        ).strip()
+        res = tool_rechercher_produits(db, user, q or message)
         if res["count"] == 0:
-            return "Aucun produit ne correspond à votre recherche.", outils
-        lignes = [f"• {p['reference']} — {p['designation']} ({p['prix_vente_mad']:,.2f} MAD)".replace(",", " ") for p in res["produits"][:10]]
-        return "Produits trouvés :\n" + "\n".join(lignes), outils
+            return "Aucun produit ne correspond a votre recherche.", outils
+        lignes = [
+            f"• {p['reference']} — {p['designation']} ({p['prix_vente_mad']:,.2f} MAD)".replace(",", " ")
+            for p in res["produits"][:10]
+        ]
+        return "Produits trouves :\n" + "\n".join(lignes), outils
 
-    return (
-        "Je suis un assistant en LECTURE SEULE sur la base de stock. "
-        "Je peux répondre sur : les alertes de rupture, l'état d'un produit (ex: INFO-001), "
-        "la valeur totale du stock (admin), les commandes (CMD-...), les approvisionnements, "
-        "et les derniers mouvements (admin).",
-        outils,
-    )
+    return HORS_CONTEXTE_MSG, outils
 
 
 # ==============================================================================
@@ -553,13 +665,20 @@ def _fallback_answer(db: Session, user: Utilisateur, message: str) -> tuple[str,
 
 def repondre_chat(db: Session, user: Utilisateur, message: str) -> dict:
     if not settings.llm_api_key or not settings.llm_api_key.strip():
-        rep, outils = _fallback_answer(db, user, message)
+        try:
+            rep, outils = _fallback_answer(db, user, message)
+        except Exception as e:
+            rep, outils = (f"Erreur interne du mode local : {type(e).__name__} — {e}", [])
         return {"reponse": rep, "outils_utilises": outils, "mode": "fallback"}
 
     system_prompt = (
         "Tu es l'assistant IA de l'application de gestion de stock (EMSI Tangier). "
         "Tu reponds en francais, de maniere concise et factuelle. "
         f"L'utilisateur courant a le role {user.role.value}. "
+        "PERIMETRE STRICT : tu reponds UNIQUEMENT aux questions liees a l'application de gestion de stock "
+        "(produits, stock, alertes de rupture, commandes clients, approvisionnements, mouvements, valeur du stock). "
+        "Si la demande sort de ce perimetre (mathematiques generales, culture generale, code, etc.), "
+        "refuse poliment et rappelle que tu es dedie uniquement a la gestion de stock. "
         "Tu es STRICTEMENT en LECTURE SEULE : tu ne peux jamais modifier le stock, "
         "les commandes ou les utilisateurs. Utilise uniquement les outils fournis pour "
         "obtenir des donnees reelles. N'invente jamais de chiffre. Si un outil renvoie "
@@ -578,7 +697,7 @@ def repondre_chat(db: Session, user: Utilisateur, message: str) -> dict:
             tool_calls = choice.get("tool_calls") or []
             if not tool_calls:
                 return {
-                    "reponse": choice.get("content") or "Je n'ai pas de reponse.",
+                    "reponse": choice.get("content") or HORS_CONTEXTE_MSG,
                     "outils_utilises": outils_utilises,
                     "mode": "llm",
                 }
