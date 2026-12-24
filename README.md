@@ -35,7 +35,7 @@
 - [x] Etape 7 - Commandes clients et approvisionnement
 - [x] Etape 8 - Interface frontend par role
 - [x] Etape 9 - Dashboard
-- [ ] Etape 10 - Chatbot (lecture seule)
+- [x] Etape 10 - Chatbot (lecture seule)
 - [ ] Etape 11 - Tests et securite
 - [ ] Etape 12 - Dockerisation, README et demo
 
