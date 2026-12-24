@@ -1,4 +1,4 @@
-﻿# Application web de gestion de stock avec chatbot IA
+# Application web de gestion de stock avec chatbot IA
 
 **Etablissement** : EMSI Tangier - Ecole Marocaine des Sciences de l'Ingenieur
 **Realise par** : Mohamed Hajjaj
@@ -33,8 +33,8 @@
 - [x] Etape 5 - Authentification et roles
 - [x] Etape 6 - API CRUD et mouvements de stock
 - [x] Etape 7 - Commandes clients et approvisionnement
-- [ ] Etape 8 - Interface frontend par role
-- [ ] Etape 9 - Dashboard
+- [x] Etape 8 - Interface frontend par role
+- [x] Etape 9 - Dashboard
 - [ ] Etape 10 - Chatbot (lecture seule)
 - [ ] Etape 11 - Tests et securite
 - [ ] Etape 12 - Dockerisation, README et demo
