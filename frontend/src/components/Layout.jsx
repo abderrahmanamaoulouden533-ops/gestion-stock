@@ -3,11 +3,13 @@ import { useAuth } from '../contexts/AuthContext'
 
 const NAV_BY_ROLE = {
   CLIENT: [
+    { to: '/dashboard', label: 'Tableau de bord' },
     { to: '/client/catalogue', label: 'Catalogue' },
     { to: '/client/commandes', label: 'Mes commandes' },
     { to: '/chatbot', label: 'Assistant' },
   ],
   ADMIN: [
+    { to: '/dashboard', label: 'Tableau de bord' },
     { to: '/admin/produits', label: 'Produits' },
     { to: '/admin/categories', label: 'Catégories' },
     { to: '/admin/mouvements', label: 'Mouvements' },
@@ -17,6 +19,7 @@ const NAV_BY_ROLE = {
     { to: '/chatbot', label: 'Assistant' },
   ],
   FOURNISSEUR: [
+    { to: '/dashboard', label: 'Tableau de bord' },
     { to: '/fournisseur/demandes', label: 'Demandes reçues' },
     { to: '/fournisseur/produits', label: 'Mes produits' },
     { to: '/chatbot', label: 'Assistant' },

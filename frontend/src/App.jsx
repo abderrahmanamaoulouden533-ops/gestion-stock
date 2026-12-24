@@ -8,6 +8,7 @@ import Register from './pages/auth/Register'
 import Forbidden from './pages/Forbidden'
 import NotFound from './pages/NotFound'
 import Chatbot from './pages/Chatbot'
+import Dashboard from './pages/Dashboard'
 
 import Catalogue from './pages/client/Catalogue'
 import MesCommandes from './pages/client/MesCommandes'
@@ -31,6 +32,10 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/403" element={<Forbidden />} />
+
+          <Route path="/dashboard" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+            <Route index element={<Dashboard />} />
+          </Route>
 
           <Route path="/client" element={<ProtectedRoute roles={['CLIENT']}><Layout /></ProtectedRoute>}>
             <Route index element={<Navigate to="/client/catalogue" replace />} />
