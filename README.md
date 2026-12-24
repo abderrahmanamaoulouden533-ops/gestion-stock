@@ -27,14 +27,15 @@
 ## Etapes du projet (12 semaines)
 
 - [x] Etape 1 - Cahier des charges
-- [ ] Etape 2 - Conception UML et schema BDD
-- [ ] Etape 3 - Architecture et arborescence
-- [ ] Etape 4 - BDD, modeles et donnees de test
-- [ ] Etape 5 - Authentification et roles
-- [ ] Etape 6 - API CRUD et mouvements de stock
-- [ ] Etape 7 - Commandes clients et approvisionnement
+- [x] Etape 2 - Conception UML et schema BDD
+- [x] Etape 3 - Architecture et arborescence
+- [x] Etape 4 - BDD, modeles et donnees de test
+- [x] Etape 5 - Authentification et roles
+- [x] Etape 6 - API CRUD et mouvements de stock
+- [x] Etape 7 - Commandes clients et approvisionnement
 - [ ] Etape 8 - Interface frontend par role
 - [ ] Etape 9 - Dashboard
 - [ ] Etape 10 - Chatbot (lecture seule)
 - [ ] Etape 11 - Tests et securite
 - [ ] Etape 12 - Dockerisation, README et demo
+
