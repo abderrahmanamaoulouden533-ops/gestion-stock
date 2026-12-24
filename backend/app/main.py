@@ -1,4 +1,4 @@
-﻿from fastapi import FastAPI
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
@@ -8,6 +8,7 @@ from app.routers import (
     auth as auth_router,
     catalogue as catalogue_router,
     categories as categories_router,
+    chat as chat_router,
     commandes as commandes_router,
     demandes_appro as demandes_appro_router,
     fournisseur_produits as fournisseur_produits_router,
@@ -39,6 +40,7 @@ app.include_router(mouvements_router.router)
 app.include_router(commandes_router.router)
 app.include_router(demandes_appro_router.router)
 app.include_router(fournisseur_produits_router.router)
+app.include_router(chat_router.router)
 
 
 @app.get("/")
